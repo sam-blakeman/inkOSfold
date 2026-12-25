@@ -1877,7 +1877,7 @@ class SettingsFragment : Fragment() {
                     Spacer(modifier = Modifier.width(8.dp))
                     TextButton(onClick = {
                         host.dismiss()
-                        onContinue()
+                        activity?.window?.decorView?.post { onContinue() } ?: onContinue()
                     }) {
                         Text(text = getString(R.string.btn_allow), style = SettingsTheme.typography.button, color = Theme.colors.text)
                     }
@@ -2657,6 +2657,15 @@ class SettingsFragment : Fragment() {
             SettingsTitle(
                 text = if (isMagicOs) "Honor MagicOS Setup" else "Foldable & MagicOS Helpers",
                 fontSize = titleFontSize
+            )
+            SettingsSelect(
+                title = "Unlock Restricted Settings",
+                option = "App Info",
+                description = "Sideloaded APK fix: open App Info, tap ⋮ (top-right) → Allow restricted settings",
+                fontSize = titleFontSize,
+                onClick = {
+                    openAppInfo(requireContext(), android.os.Process.myUserHandle(), requireContext().packageName)
+                }
             )
             SettingsSelect(
                 title = "Fix Recents Gesture (ADB)",

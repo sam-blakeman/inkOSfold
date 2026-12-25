@@ -162,6 +162,7 @@ class ComposeBottomSheetHost(private val activity: Activity) {
             insetsListener = null
         }
         composeView?.let { view ->
+            try { view.disposeComposition() } catch (_: Exception) {}
             (view.parent as? ViewGroup)?.removeView(view)
         }
         composeView = null

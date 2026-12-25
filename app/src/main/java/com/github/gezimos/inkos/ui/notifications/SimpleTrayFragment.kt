@@ -99,7 +99,7 @@ class SimpleTrayFragment : Fragment() {
                     TextButton(onClick = {
                         try { VibrationHelper.trigger(VibrationHelper.Effect.CLICK) } catch (_: Exception) {}
                         host.dismiss()
-                        onContinue()
+                        activity?.window?.decorView?.post { onContinue() } ?: onContinue()
                     }) {
                         Text(text = getString(android.R.string.ok), style = SettingsTheme.typography.button, color = Theme.colors.text)
                     }
