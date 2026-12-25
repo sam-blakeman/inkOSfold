@@ -181,6 +181,26 @@ fun HomeUI(
 
     val bgAlpha = (state.backgroundOpacity.coerceIn(0, 255).toFloat() / 255f)
     val screenScale = rememberScreenScale()
+    val foldableState = com.github.gezimos.inkos.helper.device.LocalFoldableState.current
+    val layoutVariant = remember(
+        foldableState,
+        state.innerHomeLayoutMode,
+        state.tabletopClamshellEnabled,
+        isPreview,
+        showEditMode
+    ) {
+        resolveHomeLayoutVariant(
+            foldableState = foldableState,
+            innerHomeLayoutMode = state.innerHomeLayoutMode,
+            tabletopClamshellEnabled = state.tabletopClamshellEnabled,
+            isPreview = isPreview,
+            showEditMode = showEditMode
+        )
+    }
+    val showCoverPagerChrome = !isPreview && !showEditMode &&
+        layoutVariant == HomeLayoutVariant.STANDARD &&
+        !foldableState.isUnfolded &&
+        state.retroPdaChrome
 
     
     val density = LocalDensity.current
@@ -197,29 +217,78 @@ fun HomeUI(
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     }
 
-    val topOffset = maxOf(statusBarPadding, state.topWidgetMargin.dp)
+    val pagerTopReserve = if (showCoverPagerChrome) 32.dp else 0.dp
+    val pagerBottomReserve = if (showCoverPagerChrome) 36.dp else 0.dp
+    val topOffset = maxOf(statusBarPadding + pagerTopReserve, state.topWidgetMargin.dp + pagerTopReserve)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
     ) {
         if (!isPreview) {
-            val inkosBitmap: Bitmap? = remember(prefs.inkosWallpaperPath) {
-                prefs.inkosWallpaperPath?.let {
-                    val file = java.io.File(it)
-                    if (file.exists()) {
+            val coverPath = prefs.inkosWallpaperPath
+            val innerPath = prefs.innerInkosWallpaperPath
+            val coverResId = prefs.inkosWallpaperResourceId
+            val innerResId = prefs.innerInkosWallpaperResourceId
+            val targetWidthPx = with(density) { foldableState.widthDp.dp.toPx().toInt() }.coerceAtLeast(1)
+            val targetHeightPx = with(density) { foldableState.heightDp.dp.toPx().toInt() }.coerceAtLeast(1)
+
+            val inkosBitmap by androidx.compose.runtime.produceState<Bitmap?>(
+                initialValue = null,
+                keys = arrayOf<Any?>(
+                    foldableState.isUnfolded,
+                    targetWidthPx,
+                    targetHeightPx,
+                    coverPath,
+                    innerPath,
+                    coverResId,
+                    innerResId,
+                    state.backgroundColor,
+                    state.textColor
+                )
+            ) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val activePath = if (foldableState.isUnfolded) innerPath else coverPath
+                    val fallbackPath = if (foldableState.isUnfolded) coverPath else innerPath
+                    val activePatternId = if (foldableState.isUnfolded) {
+                        if (innerPath != null) innerResId else coverResId
+                    } else {
+                        if (coverPath != null) coverResId else innerResId
+                    }
+
+                    // If this posture has no dedicated file but uses a procedural retro pattern,
+                    // render it natively at the exact display dimensions so grids/dots never stretch.
+                    if (activePath == null && com.github.gezimos.inkos.helper.WallpaperUtility.isGeneratedPatternId(activePatternId) && targetWidthPx > 10 && targetHeightPx > 10) {
                         try {
-                            BitmapFactory.decodeFile(it)
-                        } catch (e: Exception) {
-                            android.util.Log.e("HomeUI", "Failed to decode inkOS wallpaper bitmap", e)
+                            com.github.gezimos.inkos.helper.WallpaperUtility(context).loadGeneratedWallpaperForSize(
+                                variant = activePatternId,
+                                targetWidthPx = targetWidthPx,
+                                targetHeightPx = targetHeightPx,
+                                bgColor = state.backgroundColor,
+                                fgColor = state.textColor
+                            )
+                        } catch (_: Exception) {
                             null
                         }
-                    } else null
+                    } else {
+                        val chosenPath = activePath ?: fallbackPath
+                        chosenPath?.let { p ->
+                            val file = java.io.File(p)
+                            if (file.exists()) {
+                                try {
+                                    BitmapFactory.decodeFile(p)
+                                } catch (e: Exception) {
+                                    android.util.Log.e("HomeUI", "Failed to decode inkOS wallpaper bitmap", e)
+                                    null
+                                }
+                            } else null
+                        }
+                    }
                 }
             }
-            if (inkosBitmap != null) {
+            inkosBitmap?.let { bmp ->
                 Image(
-                    bitmap = inkosBitmap.asImageBitmap(),
+                    bitmap = bmp.asImageBitmap(),
                     contentDescription = null,
                     modifier = Modifier
                         .fillMaxSize(),
@@ -302,6 +371,78 @@ fun HomeUI(
             }
         }
 
+        if (layoutVariant == HomeLayoutVariant.PDA_DASHBOARD) {
+            PdaDashboardHomeContent(
+                state = state,
+                foldableState = foldableState,
+                callbacks = callbacks,
+                selectedAppId = selectedAppId,
+                showDpadMode = showDpadMode,
+                dpadActivatedAppId = dpadActivatedAppId,
+                onDpadActivatedHandled = onDpadActivatedHandled,
+                onHomeAppsBoundsChanged = onHomeAppsBoundsChanged,
+                focusZone = focusZone,
+                selectedMediaButton = selectedMediaButton,
+                topInsetPadding = statusBarPadding,
+                bottomInsetPadding = navBarPadding
+            )
+            return@Box
+        }
+
+        if (layoutVariant == HomeLayoutVariant.BOOK_SPREAD) {
+            BookSpreadHomeContent(
+                state = state,
+                foldableState = foldableState,
+                callbacks = callbacks,
+                selectedAppId = selectedAppId,
+                showDpadMode = showDpadMode,
+                dpadActivatedAppId = dpadActivatedAppId,
+                onDpadActivatedHandled = onDpadActivatedHandled,
+                onHomeAppsBoundsChanged = onHomeAppsBoundsChanged,
+                focusZone = focusZone,
+                selectedMediaButton = selectedMediaButton,
+                topInsetPadding = statusBarPadding,
+                bottomInsetPadding = navBarPadding
+            )
+            return@Box
+        }
+
+        if (layoutVariant == HomeLayoutVariant.TABLETOP_CLAMSHELL) {
+            TabletopClamshellHomeContent(
+                state = state,
+                foldableState = foldableState,
+                callbacks = callbacks,
+                topInsetPadding = statusBarPadding,
+                bottomInsetPadding = navBarPadding
+            )
+            return@Box
+        }
+
+        if (showCoverPagerChrome) {
+            RetroPagerCoverTopBar(
+                state = state,
+                callbacks = callbacks,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(
+                        top = statusBarPadding + 4.dp,
+                        start = 24.dp.scaled(screenScale),
+                        end = 24.dp.scaled(screenScale)
+                    )
+            )
+            RetroPagerCoverBottomBar(
+                state = state,
+                callbacks = callbacks,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(
+                        bottom = navBarPadding + 6.dp,
+                        start = 24.dp.scaled(screenScale),
+                        end = 24.dp.scaled(screenScale)
+                    )
+            )
+        }
+
         val headerAlign = when (state.clockAlignment) {
             0 -> Alignment.TopStart
             2 -> Alignment.TopEnd
@@ -379,7 +520,7 @@ fun HomeUI(
                 .fillMaxWidth()
                 .padding(horizontal = 32.dp.scaled(screenScale))
                 .align(Alignment.BottomCenter)
-                .padding(bottom = maxOf(state.bottomWidgetMargin.dp, navBarPadding))
+                .padding(bottom = maxOf(state.bottomWidgetMargin.dp, navBarPadding) + pagerBottomReserve)
                 .onGloballyPositioned { onBottomWidgetHeightChanged(it.size.height) },
             horizontalAlignment = alignment,
             verticalArrangement = Arrangement.Bottom
@@ -1029,7 +1170,7 @@ private fun FlipClockDigit(
 }
 
 @Composable
-private fun HomeHeader(
+internal fun HomeHeader(
     state: HomeUiRenderState,
     onClockClick: () -> Unit,
     onDateClick: () -> Unit,
@@ -2256,7 +2397,7 @@ private fun HomeHeader(
     } // BoxWithConstraints
 
 @Composable
-private fun QuoteBlock(
+internal fun QuoteBlock(
     state: HomeUiRenderState,
     onClick: () -> Unit,
     isFocused: Boolean = false,
@@ -2411,7 +2552,7 @@ private fun TotalUsageBlock(
     }
 }
 @Composable
-private fun EventsBlock(
+internal fun EventsBlock(
     state: HomeUiRenderState,
     callbacks: HomeUiCallbacks,
     onBottomWidgetClick: () -> Unit,
@@ -2958,14 +3099,15 @@ private fun BottomWidgetEditModeTapTarget(state: HomeUiRenderState, onClick: () 
 }
 
 @Composable
-private fun HomeAppsPager(
+internal fun HomeAppsPager(
     modifier: Modifier = Modifier,
     state: HomeUiRenderState,
     callbacks: HomeUiCallbacks,
     selectedAppId: Int? = null,
     showDpadMode: Boolean = false,
     dpadActivatedAppId: Int? = null,
-    onDpadActivatedHandled: (Int) -> Unit = {}
+    onDpadActivatedHandled: (Int) -> Unit = {},
+    pageIndexOverride: Int? = null
 ) {
     val screenScale = rememberScreenScale()
     val scaledAppTextSize = state.appTextSize * screenScale
@@ -2973,7 +3115,7 @@ private fun HomeAppsPager(
     val chunks = remember(state.homeApps, appsPerPage) {
         state.homeApps.chunked(appsPerPage)
     }
-    val pageIndex = state.currentPage.coerceIn(0, maxOf(chunks.size - 1, 0))
+    val pageIndex = (pageIndexOverride ?: state.currentPage).coerceIn(0, maxOf(chunks.size - 1, 0))
     val appsOnPage = chunks.getOrNull(pageIndex) ?: emptyList()
     val textAlign = when (state.homeAlignment) {
         0 -> android.view.Gravity.START
@@ -3094,7 +3236,7 @@ private fun HomeAppsPager(
 }
 
 @Composable
-private fun HomeMediaWidget(
+internal fun HomeMediaWidget(
     state: HomeUiRenderState,
     callbacks: HomeUiCallbacks,
     selectedButtonIndex: Int? = null,
@@ -3259,7 +3401,7 @@ private fun HomeMediaWidget(
     }
 }
 @Composable
-private fun HomeAndroidWidget(
+internal fun HomeAndroidWidget(
     widgetHeight: Int,
     marginStart: Int,
     marginEnd: Int,
@@ -3329,6 +3471,10 @@ private fun HomeAndroidWidget(
                     val widgetView by appWidgetHelper.widgetViewState.collectAsState()
 
                     widgetView?.let { view ->
+                        val widgetWidthDp = widgetW.value.toInt().coerceAtLeast(1)
+                        LaunchedEffect(view, widgetWidthDp, widgetHeight) {
+                            appWidgetHelper.updateWidgetSize(view, widgetWidthDp, widgetHeight)
+                        }
                         key(view) {
                             androidx.compose.ui.viewinterop.AndroidView(
                                 factory = { ctx ->
@@ -4372,7 +4518,12 @@ data class HomeUiRenderState(
     val shortcutPageDots: Boolean = false,
     val shortcutHideOutline: Boolean = false,
     // Total Usage widget
-    val totalUsageText: String = "0min"
+    val totalUsageText: String = "0min",
+    // Foldable & Retro PDA Mode
+    val innerHomeLayoutMode: Int = Constants.InnerHomeLayoutMode.PdaDashboard.id,
+    val pdaRightPaneMode: Int = Constants.PdaRightPaneMode.AgendaAndInbox.id,
+    val retroPdaChrome: Boolean = true,
+    val tabletopClamshellEnabled: Boolean = true
 )
 data class HomeUiCallbacks(
     val onAppClick: (HomeAppUiState) -> Unit,
@@ -4402,7 +4553,12 @@ data class HomeUiCallbacks(
     val onAndroidWidgetMarginEndChange: (Int) -> Unit = {},
     val onTopMarginDrag: (Int) -> Unit = {},
     val onAppsYOffsetDrag: (Int) -> Unit = {},
-    val onBottomMarginDrag: (Int) -> Unit = {}
+    val onBottomMarginDrag: (Int) -> Unit = {},
+    val onOpenAppDrawer: () -> Unit = {},
+    val onOpenInbox: () -> Unit = {},
+    val onOpenHub: () -> Unit = {},
+    val onOpenRecents: () -> Unit = {},
+    val onOpenNotificationPackage: (String) -> Unit = {}
 )
 
 enum class HomeMediaAction { Open, Previous, PlayPause, Next, Stop }

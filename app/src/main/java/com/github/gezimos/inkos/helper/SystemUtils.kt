@@ -319,15 +319,12 @@ fun openAppInfo(context: Context, userHandle: UserHandle, packageName: String) {
 
 
 fun isTablet(context: Context): Boolean {
-    val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-    val metrics = DisplayMetrics()
-    @Suppress("DEPRECATION")
-    windowManager.defaultDisplay.getMetrics(metrics)
-    val widthInches = metrics.widthPixels / metrics.xdpi
-    val heightInches = metrics.heightPixels / metrics.ydpi
-    val diagonalInches = sqrt(widthInches.toDouble().pow(2.0) + heightInches.toDouble().pow(2.0))
-    if (diagonalInches >= 7.0) return true
-    return false
+    val state = if (context is Activity) {
+        com.github.gezimos.inkos.helper.device.FoldableStateResolver.resolve(context)
+    } else {
+        com.github.gezimos.inkos.helper.device.FoldableStateResolver.resolveFromContext(context)
+    }
+    return state.isLargeScreen
 }
 
 fun initActionService(context: Context): ActionService? {
@@ -483,6 +480,8 @@ fun isSystemInDarkMode(context: Context): Boolean {
 
 fun getTrueSystemFont(): Typeface {
     val possibleSystemFonts = listOf(
+        "/system/fonts/HONORSans-Regular.ttf",   // Honor MagicOS
+        "/system/fonts/HonorSans-Regular.ttf",   // Honor MagicOS (alternate casing)
         "/system/fonts/Roboto-Regular.ttf",      // Stock Android (Pixel, AOSP)
         "/system/fonts/NotoSans-Regular.ttf",    // Some Android One devices
         "/system/fonts/SamsungOne-Regular.ttf",  // Samsung

@@ -17,8 +17,10 @@ import kotlinx.coroutines.withContext
 class WallpaperUtility(private val context: Context) {
 
     val displayMetrics = context.resources.displayMetrics
-    val screenWidth = displayMetrics.widthPixels
-    val screenHeight = displayMetrics.heightPixels
+    var screenWidth = displayMetrics.widthPixels
+        private set
+    var screenHeight = displayMetrics.heightPixels
+        private set
 
     companion object {
         val PRESET_WALLPAPERS = listOf(
@@ -80,6 +82,8 @@ class WallpaperUtility(private val context: Context) {
         const val SCATTER_RIGHT = -30
         const val SCATTER_CENTER = -31
         private const val GENERATED_MIN = -31
+
+        fun isGeneratedPatternId(id: Int): Boolean = id in GENERATED_MIN..-3
     }
 
     data class PresetWallpaper(
@@ -309,6 +313,26 @@ class WallpaperUtility(private val context: Context) {
     /** Generate with custom colors and optional font (for theme preset previews). */
     fun loadGeneratedWallpaper(variant: Int, bgColor: Int, fgColor: Int, font: android.graphics.Typeface? = null): Bitmap =
         generatePattern(variant, bgColor, fgColor, font)
+
+    /** Generate a procedural pattern sized cleanly for a specific display posture (cover vs inner). */
+    fun loadGeneratedWallpaperForSize(
+        variant: Int,
+        targetWidthPx: Int,
+        targetHeightPx: Int,
+        bgColor: Int? = null,
+        fgColor: Int? = null
+    ): Bitmap {
+        val prevW = screenWidth
+        val prevH = screenHeight
+        screenWidth = targetWidthPx.coerceAtLeast(1)
+        screenHeight = targetHeightPx.coerceAtLeast(1)
+        return try {
+            generatePattern(variant, bgColor, fgColor, null)
+        } finally {
+            screenWidth = prevW
+            screenHeight = prevH
+        }
+    }
 
     private fun generatePattern(variant: Int, overrideBg: Int? = null, overrideFg: Int? = null, overrideFont: android.graphics.Typeface? = null): Bitmap {
         val prefs = Prefs(context)

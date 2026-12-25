@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import com.github.gezimos.inkos.ui.compose.inkOsSafeDrawingPadding
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -58,6 +59,7 @@ import com.github.gezimos.inkos.data.AppListItem
 import com.github.gezimos.inkos.data.Constants
 import com.github.gezimos.inkos.data.Prefs
 import com.github.gezimos.inkos.helper.EditModeHelper
+import com.github.gezimos.inkos.helper.device.LocalFoldableState
 import com.github.gezimos.inkos.helper.getHexForOpacity
 import com.github.gezimos.inkos.helper.openAppInfo
 import com.github.gezimos.inkos.style.SettingsTheme
@@ -158,6 +160,7 @@ class AppsFragment : Fragment() {
                 
                 // Consolidated ViewModel state
                 val appsDrawer by viewModel.appsDrawerUiState.collectAsState()
+                val foldableState by viewModel.foldableState.collectAsState()
                 
                 LaunchedEffect(Unit) {
                     if (appsDrawer.appList.isEmpty()) {
@@ -258,9 +261,20 @@ class AppsFragment : Fragment() {
                 }
                 
                 var containerSize by remember { mutableStateOf(IntSize.Zero) }
+                val drawerColumnCount = if (foldableState.supportsDualPane && appsDrawer.foldableTwoColumnDrawer && !state.isEditFavoritesMode) 2 else 1
+                val cacheKeyHeight = if (containerSize.height > 0) containerSize.height * 10 + drawerColumnCount else -1
 
-                // Use persisted cache for instant rendering
-                val cachedAppsPerPage = viewModel.getCachedAppsPerPage()
+                // Use persisted cache for instant first frame, and re-check against live container height + column count
+                // so folding/unfolding or rotating recalculates pagination immediately.
+                val cachedAppsPerPage = remember(
+                    foldableState.widthDp,
+                    foldableState.heightDp,
+                    cacheKeyHeight,
+                    appsDrawer.appDrawerSize,
+                    appsDrawer.appDrawerGap
+                ) {
+                    viewModel.getCachedAppsPerPage(cacheKeyHeight)
+                }
                 var isCalculated by remember {
                     mutableStateOf(cachedAppsPerPage != null)
                 }
@@ -293,41 +307,40 @@ class AppsFragment : Fragment() {
                     }
                 }
 
-                if (cachedAppsPerPage == null) {
-                    val gapPx = remember(appsDrawer.appDrawerGap, density) {
-                        try { with(density) { appsDrawer.appDrawerGap.dp.roundToPx() } } catch (_: Exception) { 0 }
-                    }.coerceAtLeast(0)
-                    val rowTextHeightPx = iconSizePx
-                    val rowHeightPx = remember(rowTextHeightPx, gapPx) {
-                        ((rowTextHeightPx * 0.95f) + (gapPx * 2)).toInt().coerceAtLeast(1)
+                val gapPx = remember(appsDrawer.appDrawerGap, density) {
+                    try { with(density) { appsDrawer.appDrawerGap.dp.roundToPx() } } catch (_: Exception) { 0 }
+                }.coerceAtLeast(0)
+                val rowTextHeightPx = iconSizePx
+                val rowHeightPx = remember(rowTextHeightPx, gapPx) {
+                    ((rowTextHeightPx * 0.95f) + (gapPx * 2)).toInt().coerceAtLeast(1)
+                }
+                val headerRows = remember(appsDrawer.appDrawerSearchEnabled, state.searchEnabled, state.isHiddenAppsMode, flag) {
+                    var rows = 0
+                    if (flag == Constants.AppDrawerFlag.SetHomeApp || flag == Constants.AppDrawerFlag.HiddenApps || flag == Constants.AppDrawerFlag.EditFavorites || flag == Constants.AppDrawerFlag.EditHiddenApps) {
+                        rows++
                     }
-                    val headerRows = remember(appsDrawer.appDrawerSearchEnabled, state.searchEnabled, state.isHiddenAppsMode, flag) {
-                        var rows = 0
-                        if (flag == Constants.AppDrawerFlag.SetHomeApp || flag == Constants.AppDrawerFlag.HiddenApps || flag == Constants.AppDrawerFlag.EditFavorites || flag == Constants.AppDrawerFlag.EditHiddenApps) {
-                            rows++
-                        }
-                        if (!state.isHiddenAppsMode && state.searchEnabled) {
-                            rows++
-                        }
-                        rows
+                    if (!state.isHiddenAppsMode && state.searchEnabled) {
+                        rows++
                     }
-                    val appsPerPageCalculated = remember(containerSize.height, rowHeightPx, headerRows) {
-                        val h = containerSize.height
-                        if (h <= 0) 1
-                        else {
-                            val headerHeight = headerRows * rowHeightPx
-                            val available = (h - headerHeight - rowHeightPx).coerceAtLeast(rowHeightPx)
-                            (available / rowHeightPx).coerceAtLeast(1)
-                        }
+                    rows
+                }
+                val appsPerPageCalculated = remember(containerSize.height, rowHeightPx, headerRows, drawerColumnCount) {
+                    val h = containerSize.height
+                    if (h <= 0) 1
+                    else {
+                        val headerHeight = headerRows * rowHeightPx
+                        val available = (h - headerHeight - rowHeightPx).coerceAtLeast(rowHeightPx)
+                        val rowsPerCol = (available / rowHeightPx).coerceAtLeast(1)
+                        (rowsPerCol * drawerColumnCount).coerceAtLeast(1)
                     }
-                    LaunchedEffect(appsPerPageCalculated, containerSize.height) {
-                        if (containerSize.height > 0) {
-                            state.appsPerPage = appsPerPageCalculated
-                            viewModel.cacheAppsPerPage(appsPerPageCalculated)
-                            isCalculated = true
-                        } else {
-                            isCalculated = false
-                        }
+                }
+                LaunchedEffect(appsPerPageCalculated, cacheKeyHeight, cachedAppsPerPage) {
+                    if (containerSize.height > 0 && cachedAppsPerPage == null) {
+                        state.appsPerPage = appsPerPageCalculated
+                        viewModel.cacheAppsPerPage(appsPerPageCalculated, cacheKeyHeight)
+                        isCalculated = true
+                    } else if (containerSize.height <= 0 && cachedAppsPerPage == null) {
+                        isCalculated = false
                     }
                 }
                 
@@ -719,6 +732,7 @@ class AppsFragment : Fragment() {
                     } catch (_: Exception) {}
                 }
                 
+                CompositionLocalProvider(LocalFoldableState provides foldableState) {
                 SettingsTheme(isDark = isDark) {
                     Box(
                         modifier = Modifier
@@ -832,7 +846,12 @@ class AppsFragment : Fragment() {
                                                                 onInfo = { app ->
                                                                     handleInfoApp(app)
                                                                     findNavController().popBackStack(R.id.mainFragment, false)
-                                                                }
+                                                                },
+                                                                onLaunchSplit = if (foldableState.isUnfolded) {
+                                                                    { app ->
+                                                                        com.github.gezimos.inkos.helper.AppPairsHelper.launchInSplitScreen(requireContext(), app.activityPackage)
+                                                                    }
+                                                                } else null
                                                             )
                                                         }
                                                     }
@@ -1128,7 +1147,12 @@ class AppsFragment : Fragment() {
                                                     onInfo = { a ->
                                                         handleInfoApp(a)
                                                         findNavController().popBackStack(R.id.mainFragment, false)
-                                                    }
+                                                    },
+                                                    onLaunchSplit = if (foldableState.isUnfolded) {
+                                                        { a ->
+                                                            com.github.gezimos.inkos.helper.AppPairsHelper.launchInSplitScreen(requireContext(), a.activityPackage)
+                                                        }
+                                                    } else null
                                                 )
                                             }
                                         }
@@ -1320,6 +1344,7 @@ class AppsFragment : Fragment() {
                             EditModeOverlay()
                         }
                     }
+                }
                 }
             }
         }

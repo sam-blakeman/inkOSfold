@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -62,6 +63,7 @@ import com.github.gezimos.inkos.helper.AudioWidgetHelper
 import com.github.gezimos.inkos.helper.AppWidgetHelper
 import com.github.gezimos.inkos.helper.EditModeHelper
 import com.github.gezimos.inkos.helper.KeyMapperHelper
+import com.github.gezimos.inkos.helper.device.LocalFoldableState
 import com.github.gezimos.inkos.helper.openAppInfo
 import com.github.gezimos.inkos.helper.receivers.BatteryReceiver
 import com.github.gezimos.inkos.helper.utils.BiometricHelper
@@ -237,6 +239,14 @@ class HomeFragmentCompose : Fragment() {
                 LocalContext.current
 
                 val fullRenderState by viewModel.homeRenderState.collectAsState()
+                val foldableState by viewModel.foldableState.collectAsState()
+
+                LaunchedEffect(foldableState.isUnfolded, fullRenderState.pdaRightPaneMode) {
+                    if (foldableState.isUnfolded) {
+                        viewModel.refreshEvents(requireContext())
+                        viewModel.loadDailyTotalUsage()
+                    }
+                }
                 
                 val isDark = remember(fullRenderState.backgroundColor) {
                     val color = fullRenderState.backgroundColor
@@ -247,6 +257,7 @@ class HomeFragmentCompose : Fragment() {
                     luminance < 0.5f
                 }
 
+                CompositionLocalProvider(LocalFoldableState provides foldableState) {
                 SettingsTheme(isDark = isDark) {
                     val homeAppsBoundsState = remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
                     LocalDensity.current
@@ -438,6 +449,24 @@ class HomeFragmentCompose : Fragment() {
                                     try { GestureHelper.handleSwipeDown(requireContext(), this@HomeFragmentCompose, viewModel, prefs) } catch (_: Exception) {}
                                 }
                             } else null,
+                            onSwipeDownAtX = if (foldableState.isUnfolded && prefs.splitSideSwipeDownEnabled) {
+                                { fractionX ->
+                                    try {
+                                        VibrationHelper.trigger(VibrationHelper.Effect.CLICK)
+                                        if (fractionX < 0.5f) {
+                                            val dest = if (prefs.notificationCountSource == 1) R.id.lettersFragment else R.id.simpleTrayFragment
+                                            findNavController().navigate(dest)
+                                        } else {
+                                            val openedQs = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                                                com.github.gezimos.inkos.services.ActionService.instance()?.openQuickSettings() == true
+                                            } else false
+                                            if (!openedQs) {
+                                                findNavController().navigate(R.id.hubFragment)
+                                            }
+                                        }
+                                    } catch (_: Exception) {}
+                                }
+                            } else null,
                             onVerticalPageMove = { delta ->
                                 try {
                                     if (fullRenderState.totalPages > 1) adjustPageBy(delta, fullRenderState.totalPages)
@@ -509,12 +538,36 @@ class HomeFragmentCompose : Fragment() {
                                 onAndroidWidgetMarginEndChange = { margin -> viewModel.setAndroidWidgetMarginEnd(margin) },
                                 onTopMarginDrag = { viewModel.setTopWidgetMargin(it) },
                                 onAppsYOffsetDrag = { viewModel.setHomeAppsYOffset(it) },
-                                onBottomMarginDrag = { viewModel.setBottomWidgetMargin(it) }
+                                onBottomMarginDrag = { viewModel.setBottomWidgetMargin(it) },
+                                onOpenAppDrawer = {
+                                    try { findNavController().navigate(R.id.appListFragment) } catch (_: Exception) {}
+                                },
+                                onOpenInbox = {
+                                    try {
+                                        val dest = if (prefs.notificationCountSource == 1) R.id.lettersFragment else R.id.simpleTrayFragment
+                                        findNavController().navigate(dest)
+                                    } catch (_: Exception) {}
+                                },
+                                onOpenHub = {
+                                    try { findNavController().navigate(R.id.hubFragment) } catch (_: Exception) {}
+                                },
+                                onOpenRecents = {
+                                    try { findNavController().navigate(R.id.recentsFragment) } catch (_: Exception) {}
+                                },
+                                onOpenNotificationPackage = { pkg ->
+                                    try {
+                                        val launchIntent = requireContext().packageManager.getLaunchIntentForPackage(pkg)
+                                        if (launchIntent != null) {
+                                            requireContext().startActivity(launchIntent)
+                                        }
+                                    } catch (_: Exception) {}
+                                }
                             ),
                             onHomeAppsBoundsChanged = { homeAppsBoundsState.value = it },
                             onBottomWidgetHeightChanged = { viewModel.updateBottomWidgetHeightPx(it) }
                         )
                     }
+                }
                 }
 
             }
@@ -581,12 +634,17 @@ class HomeFragmentCompose : Fragment() {
             viewModel.setCurrentPage(0)
         }
 
-        if (prefs.bottomWidgetType == Constants.BottomWidgetType.Events.value) {
+        val needsPdaAgenda = viewModel.foldableState.value.isUnfolded &&
+            prefs.innerHomeLayoutMode == Constants.InnerHomeLayoutMode.PdaDashboard.id &&
+            (prefs.pdaRightPaneMode == Constants.PdaRightPaneMode.AgendaAndInbox.id ||
+             prefs.pdaRightPaneMode == Constants.PdaRightPaneMode.AgendaOnly.id ||
+             prefs.pdaRightPaneMode == Constants.PdaRightPaneMode.SystemAndWidget.id)
+        if (prefs.bottomWidgetType == Constants.BottomWidgetType.Events.value || needsPdaAgenda) {
             viewModel.refreshEvents(requireContext())
         }
 
-        // Refresh total usage when returning to home
-        if (prefs.bottomWidgetType == Constants.BottomWidgetType.TotalUsage.value) {
+        // Refresh total usage when returning to home (or in PDA / tabletop mode)
+        if (prefs.bottomWidgetType == Constants.BottomWidgetType.TotalUsage.value || viewModel.foldableState.value.isUnfolded) {
             viewModel.loadDailyTotalUsage()
         }
 

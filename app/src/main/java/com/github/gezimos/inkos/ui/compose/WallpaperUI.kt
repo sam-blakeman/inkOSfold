@@ -114,7 +114,10 @@ fun WallpaperUI(
         }
     }
 
+    val foldableState = com.github.gezimos.inkos.helper.device.LocalFoldableState.current
+
     fun setInkOSWallpaper(resourceId: Int?, uri: Uri?) {
+        val isInnerTarget = foldableState.isUnfolded
         scope.launch {
             try {
                 isLoading = true
@@ -128,10 +131,20 @@ fun WallpaperUI(
                 if (bitmap != null) {
                     withContext(Dispatchers.IO) {
                         val fitted = wallpaperUtility.createFittedBitmap(bitmap, wallpaperUtility.screenWidth, wallpaperUtility.screenHeight)
-                        val path = wallpaperUtility.saveBitmapToInternalStorage(fitted, "inkos_wallpaper.png")
+                        val fileName = if (isInnerTarget) "inkos_wallpaper_inner.png" else "inkos_wallpaper.png"
+                        val path = wallpaperUtility.saveBitmapToInternalStorage(fitted, fileName)
                         Prefs(context).apply {
-                            inkosWallpaperPath = path
-                            inkosWallpaperResourceId = resourceId ?: 0
+                            if (isInnerTarget) {
+                                innerInkosWallpaperPath = path
+                                innerInkosWallpaperResourceId = resourceId ?: 0
+                                if (inkosWallpaperPath == null) {
+                                    inkosWallpaperPath = path
+                                    inkosWallpaperResourceId = resourceId ?: 0
+                                }
+                            } else {
+                                inkosWallpaperPath = path
+                                inkosWallpaperResourceId = resourceId ?: 0
+                            }
                             if (backgroundOpacity == 255) backgroundOpacity = 0
                         }
                         if (fitted != bitmap) fitted.recycle()

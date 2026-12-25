@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.OfflineBolt
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Splitscreen
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SwipeVertical
 import androidx.compose.material.icons.rounded.TextFields
@@ -150,6 +151,7 @@ sealed interface SettingsRoute {
     data object Gestures : SettingsRoute
     data object Fonts : SettingsRoute
     data object Notifications : SettingsRoute
+    data object Foldable : SettingsRoute
     data object Advanced : SettingsRoute
     data object Support : SettingsRoute
     data object Extras : SettingsRoute
@@ -162,6 +164,7 @@ sealed interface SettingsRoute {
         Gestures -> context.getString(R.string.gestures_settings_title)
         Fonts -> context.getString(R.string.fonts_settings_title)
         Notifications -> context.getString(R.string.notification_section)
+        Foldable -> "Foldable & PDA"
         Advanced -> context.getString(R.string.advanced_settings_title)
         Support -> "Support"
         Extras -> "Extras"
@@ -539,6 +542,7 @@ class SettingsFragment : Fragment() {
             SettingsRoute.Gestures -> GesturesContent(fontSize)
             SettingsRoute.Fonts -> FontsContent(fontSize)
             SettingsRoute.Notifications -> NotificationsContent(fontSize)
+            SettingsRoute.Foldable -> FoldableContent(fontSize)
             SettingsRoute.Advanced -> AdvancedContent(fontSize)
             SettingsRoute.Support -> SupportContent(fontSize)
             SettingsRoute.Extras -> ExtrasContent(fontSize)
@@ -566,6 +570,13 @@ class SettingsFragment : Fragment() {
                 description = stringResource(R.string.desc_home_settings),
                 titleFontSize = titleFontSize,
                 onClick = { navigateTo(SettingsRoute.Features) },
+            )
+            SettingsHomeItem(
+                title = "Foldable & PDA",
+                imageVector = Icons.Rounded.Splitscreen,
+                description = "Dual-pane PDA, 90s pager bar & clamshell desk mode",
+                titleFontSize = titleFontSize,
+                onClick = { navigateTo(SettingsRoute.Foldable) },
             )
             SettingsHomeItem(
                 title = stringResource(R.string.app_drawer),
@@ -741,6 +752,8 @@ class SettingsFragment : Fragment() {
         val titleFontSize = if (fontSize.isSpecified) (fontSize.value * 1.5).sp else fontSize
         val uiState by viewModel.homeUiState.collectAsState()
         val isMuditaDevice = remember { EinkHelper.isMuditaKompakt() }
+        val isEinkDevice = remember { com.github.gezimos.inkos.helper.device.DeviceHelper.isEinkDevice() }
+        var showEinkOnOled by remember { mutableStateOf(isEinkDevice || uiState.einkRefreshEnabled) }
         Column(modifier = Modifier.fillMaxSize()) {
             if (isMuditaDevice) {
                 SettingsTitle(text = stringResource(R.string.eink_auto_mode), fontSize = titleFontSize)
@@ -758,37 +771,48 @@ class SettingsFragment : Fragment() {
             }
             SettingsTitle(text = stringResource(R.string.extra_features), fontSize = titleFontSize)
             SettingsSwitch(
-                text = stringResource(R.string.auto_eink_refresh), fontSize = titleFontSize,
-                description = stringResource(R.string.desc_eink_auto_refresh),
-                defaultState = uiState.einkRefreshEnabled,
-                onCheckedChange = { viewModel.setEinkRefreshEnabled(it) }
-            )
-            if (uiState.einkRefreshEnabled) {
-                SettingsSwitch(
-                    text = stringResource(R.string.auto_refresh_home_only), fontSize = titleFontSize,
-                    description = stringResource(R.string.desc_eink_home_only),
-                    defaultState = uiState.einkRefreshHomeButtonOnly,
-                    onCheckedChange = { viewModel.setEinkRefreshHomeButtonOnly(it) }
-                )
-            }
-            SettingsSelect(
-                title = stringResource(R.string.eink_refresh_delay), option = "${uiState.einkRefreshDelay} ms", fontSize = titleFontSize,
-                description = stringResource(R.string.desc_eink_interval),
-                onClick = {
-                    dialogBuilder.showSliderDialog(
-                        context = requireContext(), title = getString(R.string.eink_refresh_delay),
-                        minValue = Constants.MIN_EINK_REFRESH_DELAY, maxValue = Constants.MAX_EINK_REFRESH_DELAY,
-                        currentValue = uiState.einkRefreshDelay.toInt(),
-                        onValueSelected = { newDelay -> viewModel.setEinkRefreshDelay(((newDelay + 12) / 25) * 25) }
-                    )
-                }
-            )
-            SettingsSwitch(
                 text = getString(R.string.use_volume_keys_for_pages), fontSize = titleFontSize,
                 description = stringResource(R.string.desc_volume_keys),
                 defaultState = uiState.useVolumeKeysForPages,
                 onCheckedChange = { viewModel.setUseVolumeKeysForPages(it) }
             )
+            if (!isEinkDevice) {
+                SettingsSwitch(
+                    text = "Show E-Ink Display Options",
+                    description = "Reveal E-Ink refresh controls (hidden by default on OLED displays)",
+                    fontSize = titleFontSize,
+                    defaultState = showEinkOnOled,
+                    onCheckedChange = { showEinkOnOled = it }
+                )
+            }
+            if (showEinkOnOled) {
+                SettingsSwitch(
+                    text = stringResource(R.string.auto_eink_refresh), fontSize = titleFontSize,
+                    description = stringResource(R.string.desc_eink_auto_refresh),
+                    defaultState = uiState.einkRefreshEnabled,
+                    onCheckedChange = { viewModel.setEinkRefreshEnabled(it) }
+                )
+                if (uiState.einkRefreshEnabled) {
+                    SettingsSwitch(
+                        text = stringResource(R.string.auto_refresh_home_only), fontSize = titleFontSize,
+                        description = stringResource(R.string.desc_eink_home_only),
+                        defaultState = uiState.einkRefreshHomeButtonOnly,
+                        onCheckedChange = { viewModel.setEinkRefreshHomeButtonOnly(it) }
+                    )
+                }
+                SettingsSelect(
+                    title = stringResource(R.string.eink_refresh_delay), option = "${uiState.einkRefreshDelay} ms", fontSize = titleFontSize,
+                    description = stringResource(R.string.desc_eink_interval),
+                    onClick = {
+                        dialogBuilder.showSliderDialog(
+                            context = requireContext(), title = getString(R.string.eink_refresh_delay),
+                            minValue = Constants.MIN_EINK_REFRESH_DELAY, maxValue = Constants.MAX_EINK_REFRESH_DELAY,
+                            currentValue = uiState.einkRefreshDelay.toInt(),
+                            onValueSelected = { newDelay -> viewModel.setEinkRefreshDelay(((newDelay + 12) / 25) * 25) }
+                        )
+                    }
+                )
+            }
         }
     }
 
@@ -2476,6 +2500,277 @@ class SettingsFragment : Fragment() {
                     showSimpleTrayAllowlistDialog = false
                     showAppAllowlistDialog("Simple Tray Apps", uiState.allowedSimpleTrayApps) { viewModel.setAllowedSimpleTrayApps(it) }
                 }
+            }
+        }
+    }
+
+    // ==================================================================
+    // FOLDABLE & RETRO PDA
+    // ==================================================================
+
+    @Composable
+    private fun FoldableContent(fontSize: TextUnit) {
+        val titleFontSize = if (fontSize.isSpecified) (fontSize.value * 1.5).sp else fontSize
+        val uiState by viewModel.homeUiState.collectAsState()
+        val foldableState by viewModel.foldableState.collectAsState()
+
+        val postureLabel = when (foldableState.posture) {
+            com.github.gezimos.inkos.helper.device.FoldPosture.FOLDED -> "Folded (Cover)"
+            com.github.gezimos.inkos.helper.device.FoldPosture.UNFOLDED_FLAT -> "Unfolded (Inner)"
+            com.github.gezimos.inkos.helper.device.FoldPosture.HALF_OPENED_TABLETOP -> "Tabletop (Clamshell)"
+            com.github.gezimos.inkos.helper.device.FoldPosture.HALF_OPENED_BOOK -> "Book Mode"
+        }
+
+        val layoutModes = Constants.InnerHomeLayoutMode.entries
+        val currentLayout = Constants.InnerHomeLayoutMode.fromId(uiState.innerHomeLayoutMode)
+
+        val paneModes = Constants.PdaRightPaneMode.entries
+        val currentPane = Constants.PdaRightPaneMode.fromId(uiState.pdaRightPaneMode)
+
+        Column(modifier = Modifier.fillMaxWidth()) {
+            SettingsTitle(text = "Display Posture", fontSize = titleFontSize)
+            SettingsSelect(
+                title = "Current State",
+                option = postureLabel,
+                description = "${foldableState.widthDp} × ${foldableState.heightDp} dp",
+                fontSize = titleFontSize,
+                onClick = {}
+            )
+
+            SettingsTitle(text = "Inner Screen Layout", fontSize = titleFontSize)
+            SettingsSelect(
+                title = "Unfolded Home Mode",
+                option = currentLayout.label,
+                description = "PDA Dashboard (2-pane), Book Spread, or standard single pane",
+                fontSize = titleFontSize,
+                onClick = {
+                    val next = layoutModes[(layoutModes.indexOf(currentLayout) + 1) % layoutModes.size]
+                    viewModel.setInnerHomeLayoutMode(next.id)
+                }
+            )
+            if (currentLayout == Constants.InnerHomeLayoutMode.PdaDashboard) {
+                SettingsSelect(
+                    title = "PDA Right Pane",
+                    option = currentPane.label,
+                    description = "Companion panel shown alongside your apps when unfolded",
+                    fontSize = titleFontSize,
+                    onClick = {
+                        val next = paneModes[(paneModes.indexOf(currentPane) + 1) % paneModes.size]
+                        viewModel.setPdaRightPaneMode(next.id)
+                    }
+                )
+            }
+            SettingsSwitch(
+                text = "Two-Column App Drawer",
+                description = "Split the app drawer into two columns across the crease when unfolded",
+                fontSize = titleFontSize,
+                defaultState = uiState.foldableTwoColumnDrawer,
+                onCheckedChange = { viewModel.setFoldableTwoColumnDrawer(it) }
+            )
+
+            SettingsTitle(text = "Retro 90s Pager & PDA", fontSize = titleFontSize)
+            SettingsSwitch(
+                text = "Retro Pager & PDA Chrome",
+                description = "Add crisp 90s pager status/soft-key bars on cover and framed PDA headers unfolded",
+                fontSize = titleFontSize,
+                defaultState = uiState.retroPdaChrome,
+                onCheckedChange = { viewModel.setRetroPdaChrome(it) }
+            )
+            SettingsSwitch(
+                text = "Clamshell Tabletop Mode",
+                description = "Switch to desk clock & soft-key console when half-folded horizontally",
+                fontSize = titleFontSize,
+                defaultState = uiState.tabletopClamshellEnabled,
+                onCheckedChange = { viewModel.setTabletopClamshellEnabled(it) }
+            )
+            SettingsSelect(
+                title = "Retro Theme Presets",
+                option = "Browse",
+                description = "Includes Pager 94, PalmPilot, Psion 5, and Amber CRT presets",
+                fontSize = titleFontSize,
+                onClick = {
+                    try {
+                        findNavController().navigate(R.id.themePresetsFragment)
+                    } catch (_: Exception) {}
+                }
+            )
+            var retroBeeps by remember { mutableStateOf(prefs.retroPagerBeepsEnabled) }
+            SettingsSwitch(
+                text = "Retro 90s Pager Beeps",
+                description = "Quiet piezo key-clicks & page chirps (auto-muted in Silent/Vibrate mode)",
+                fontSize = titleFontSize,
+                defaultState = retroBeeps,
+                onCheckedChange = { enabled ->
+                    prefs.retroPagerBeepsEnabled = enabled
+                    retroBeeps = enabled
+                    if (enabled) {
+                        com.github.gezimos.inkos.helper.utils.RetroToneHelper.playPreview(requireContext())
+                    }
+                }
+            )
+            var splitSwipeDown by remember { mutableStateOf(prefs.splitSideSwipeDownEnabled) }
+            SettingsSwitch(
+                text = "Split-Side Swipe Down",
+                description = "When unfolded: swipe down left for Inbox, right for Quick Settings / Hub",
+                fontSize = titleFontSize,
+                defaultState = splitSwipeDown,
+                onCheckedChange = { enabled ->
+                    prefs.splitSideSwipeDownEnabled = enabled
+                    splitSwipeDown = enabled
+                }
+            )
+
+            // --- PDA App Pairs (Split-Screen Launcher) ---
+            SettingsTitle(text = "Split-Screen App Pairs", fontSize = titleFontSize)
+            var appPairs by remember { mutableStateOf(com.github.gezimos.inkos.helper.AppPairsHelper.loadPairs(requireContext())) }
+            appPairs.forEach { pair ->
+                SettingsSelect(
+                    title = pair.label,
+                    option = "Remove",
+                    description = "Tap to remove (shown in unfolded PDA workspace)",
+                    fontSize = titleFontSize,
+                    onClick = {
+                        appPairs = com.github.gezimos.inkos.helper.AppPairsHelper.removePair(requireContext(), pair.id)
+                    }
+                )
+            }
+            SettingsSelect(
+                title = "+ Add Split App Pair",
+                option = "${appPairs.size}/6",
+                description = "Pick two apps to launch side-by-side on the unfolded inner display",
+                fontSize = titleFontSize,
+                onClick = {
+                    showAppPairPicker { primaryPkg, secondaryPkg ->
+                        appPairs = com.github.gezimos.inkos.helper.AppPairsHelper.addPair(
+                            requireContext(),
+                            primaryPkg,
+                            secondaryPkg,
+                            ""
+                        )
+                    }
+                }
+            )
+
+            // --- MagicOS 10 / Honor Foldable Setup Assistant ---
+            val isMagicOs = remember { com.github.gezimos.inkos.helper.device.DeviceHelper.isMagicOS() }
+            val accessibilityActive = ActionService.instance() != null
+            SettingsTitle(
+                text = if (isMagicOs) "Honor MagicOS Setup" else "Foldable & MagicOS Helpers",
+                fontSize = titleFontSize
+            )
+            SettingsSelect(
+                title = "Fix Recents Gesture (ADB)",
+                option = "Copy",
+                description = "Copies MagicOS Honor Home whitelist command to keep swipe-up Recents alive",
+                fontSize = titleFontSize,
+                onClick = {
+                    val cmd = "adb shell dumpsys deviceidle whitelist +com.hihonor.android.launcher"
+                    val cm = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("MagicOS Recents Fix", cmd))
+                    android.widget.Toast.makeText(
+                        requireContext(),
+                        "Copied ADB whitelist command to clipboard",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            )
+            SettingsSelect(
+                title = "Battery & App Launch",
+                option = "Open",
+                description = "Set inkOS & Honor Home to unrestricted / manual launch so MagicOS doesn't sleep them",
+                fontSize = titleFontSize,
+                onClick = {
+                    try {
+                        startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    } catch (_: Exception) {
+                        try {
+                            openAppInfo(requireContext(), android.os.Process.myUserHandle(), requireContext().packageName)
+                        } catch (_: Exception) {}
+                    }
+                }
+            )
+            SettingsSelect(
+                title = "Default Home Quick Toggle",
+                option = "Open",
+                description = "Quick shortcut to toggle Home app after a MagicOS reboot if gestures stall",
+                fontSize = titleFontSize,
+                onClick = {
+                    try {
+                        startActivity(Intent(android.provider.Settings.ACTION_HOME_SETTINGS))
+                    } catch (_: Exception) {}
+                }
+            )
+            SettingsSelect(
+                title = "Accessibility Recents Fallback",
+                option = if (accessibilityActive) "Active" else "Enable",
+                description = "Enables reliable Show Recents & Quick Settings actions via inkOS ActionService",
+                fontSize = titleFontSize,
+                onClick = {
+                    requireContext().openAccessibilitySettings()
+                }
+            )
+        }
+    }
+
+    private fun showAppPairPicker(onPairSelected: (primaryPkg: String, secondaryPkg: String) -> Unit) {
+        val ctx = requireContext()
+        val pm = ctx.packageManager
+        val launchIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val installed = try {
+            pm.queryIntentActivities(launchIntent, 0)
+                .map { ri ->
+                    val pkg = ri.activityInfo.packageName
+                    val label = try { ri.loadLabel(pm).toString() } catch (_: Exception) { pkg }
+                    label to pkg
+                }
+                .filter { it.second != ctx.packageName }
+                .distinctBy { it.second }
+                .sortedBy { it.first.lowercase() }
+        } catch (_: Exception) {
+            emptyList()
+        }
+
+        if (installed.size < 2) {
+            android.widget.Toast.makeText(ctx, "Need at least 2 installed apps", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        fun pickAppSheet(title: String, excludePkg: String?, onPicked: (String) -> Unit) {
+            val choices = if (excludePkg != null) installed.filterNot { it.second == excludePkg } else installed
+            dialogBuilder.showSheet {
+                val screenScale = rememberScreenScale()
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SheetTitle(title)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(360.dp.scaled(screenScale))
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        choices.forEach { (label, pkg) ->
+                            Text(
+                                text = label,
+                                style = SettingsTheme.typography.item,
+                                color = Theme.colors.text,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        try { VibrationHelper.trigger(VibrationHelper.Effect.CLICK) } catch (_: Exception) {}
+                                        dialogBuilder.dismissAll()
+                                        onPicked(pkg)
+                                    }
+                                    .padding(vertical = 10.dp, horizontal = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        pickAppSheet("Pick Primary App (Left)", null) { primaryPkg ->
+            pickAppSheet("Pick Secondary App (Right)", primaryPkg) { secondaryPkg ->
+                onPairSelected(primaryPkg, secondaryPkg)
             }
         }
     }

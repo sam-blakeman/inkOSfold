@@ -10,8 +10,10 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.util.SizeF
 import android.view.LayoutInflater
 import android.view.View
 import com.github.gezimos.inkos.data.Constants
@@ -111,6 +113,28 @@ class AppWidgetHelper private constructor(private val context: Context) {
         } catch (e: Exception) {
             Log.e(TAG, "Failed to create widget view for ID $widgetId", e)
             null
+        }
+    }
+
+    /**
+     * Notifies the hosted AppWidget of its current width/height in dp so widgets reflow cleanly
+     * across cover/inner foldable transitions, orientation changes, and Edit Mode resizes.
+     */
+    fun updateWidgetSize(view: AppWidgetHostView, widthDp: Int, heightDp: Int) {
+        val safeW = widthDp.coerceAtLeast(1)
+        val safeH = heightDp.coerceAtLeast(1)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                view.updateAppWidgetSize(
+                    Bundle(),
+                    listOf(SizeF(safeW.toFloat(), safeH.toFloat()))
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                view.updateAppWidgetSize(null, safeW, safeH, safeW, safeH)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to update widget size (${safeW}x${safeH}dp)", e)
         }
     }
     fun onWidgetPicked(widgetId: Int) {

@@ -87,4 +87,32 @@ object DeviceHelper {
             else -> false
         }
     }
+
+    fun isHonorDevice(): Boolean {
+        return Build.MANUFACTURER.equals("HONOR", ignoreCase = true) ||
+               Build.BRAND.equals("HONOR", ignoreCase = true)
+    }
+
+    fun isHonorMagicVSeries(): Boolean {
+        if (!isHonorDevice()) return false
+        val model = Build.MODEL.lowercase()
+        val device = Build.DEVICE.lowercase()
+        val product = Build.PRODUCT.lowercase()
+        return model.contains("magic v") ||
+               model.contains("magic vs") ||
+               device.contains("magicv") ||
+               product.contains("magicv")
+    }
+
+    fun isMagicOS(): Boolean {
+        if (isHonorDevice()) return true
+        return try {
+            val clazz = Class.forName("android.os.SystemProperties")
+            val get = clazz.getMethod("get", String::class.java, String::class.java)
+            val version = get.invoke(null, "ro.build.version.magic", "") as? String
+            version?.isNotBlank() == true
+        } catch (_: Exception) {
+            false
+        }
+    }
 }

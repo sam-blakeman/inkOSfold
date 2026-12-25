@@ -47,15 +47,24 @@ fun rememberScreenScale(): Float {
     val override = Prefs(context).uiScaleMode
     if (override != 0) return UiScaleMode.fromId(override).scale
 
-    val widthDp = LocalConfiguration.current.screenWidthDp
-    return remember(widthDp) {
+    val foldableState = com.github.gezimos.inkos.helper.device.LocalFoldableState.current
+    val configWidthDp = LocalConfiguration.current.screenWidthDp
+    // When unfolded on a foldable inner display (e.g. Magic V6 7.95" dual-pane),
+    // scale by per-pane width so text stays crisp and PDA-dense instead of oversized.
+    val effectiveWidthDp = if (foldableState.supportsDualPane && configWidthDp >= 600) {
+        (configWidthDp / 2).coerceAtLeast(360)
+    } else {
+        configWidthDp
+    }
+
+    return remember(effectiveWidthDp) {
         when {
-            widthDp < 250 -> 0.65f
-            widthDp < 300 -> 0.75f
-            widthDp < 360 -> 0.85f
-            widthDp < 400 -> 0.92f
-            widthDp < 600 -> 1.0f
-            widthDp < 800 -> 1.08f
+            effectiveWidthDp < 250 -> 0.65f
+            effectiveWidthDp < 300 -> 0.75f
+            effectiveWidthDp < 360 -> 0.85f
+            effectiveWidthDp < 400 -> 0.92f
+            effectiveWidthDp < 600 -> 1.0f
+            effectiveWidthDp < 800 -> 1.08f
             else -> 1.16f
         }
     }

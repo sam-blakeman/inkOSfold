@@ -194,6 +194,35 @@ object Constants {
         const val SHORTCUT_RIGHT_ICON = "SHORTCUT_RIGHT_ICON"
         const val SHORTCUT_RIGHT_ACTION = "SHORTCUT_RIGHT_ACTION"
         const val SHORTCUT_PAGE_DOTS = "SHORTCUT_PAGE_DOTS"
+        // Foldable & Retro PDA Mode
+        const val INNER_HOME_LAYOUT_MODE = "INNER_HOME_LAYOUT_MODE"
+        const val PDA_RIGHT_PANE_MODE = "PDA_RIGHT_PANE_MODE"
+        const val RETRO_PDA_CHROME = "RETRO_PDA_CHROME"
+        const val TABLETOP_CLAMSHELL_ENABLED = "TABLETOP_CLAMSHELL_ENABLED"
+        const val FOLDABLE_TWO_COLUMN_DRAWER = "FOLDABLE_TWO_COLUMN_DRAWER"
+    }
+
+    /** Inner foldable home layout modes (e.g. Honor Magic V6 7.95" display). */
+    enum class InnerHomeLayoutMode(val id: Int, val label: String) {
+        PdaDashboard(0, "PDA Dashboard"),
+        BookSpread(1, "Book Spread"),
+        Standard(2, "Single Pane");
+
+        companion object {
+            fun fromId(id: Int): InnerHomeLayoutMode = entries.firstOrNull { it.id == id } ?: PdaDashboard
+        }
+    }
+
+    /** Right-hand companion pane mode when InnerHomeLayoutMode == PdaDashboard. */
+    enum class PdaRightPaneMode(val id: Int, val label: String) {
+        AgendaAndInbox(0, "Agenda + Inbox"),
+        PagerInbox(1, "Pager Inbox"),
+        AgendaOnly(2, "Agenda"),
+        SystemAndWidget(3, "Status & Widget");
+
+        companion object {
+            fun fromId(id: Int): PdaRightPaneMode = entries.firstOrNull { it.id == id } ?: AgendaAndInbox
+        }
     }
 
     /** Events filter: 0=24h, 1=1 week, 2=2 weeks, 3=1 month */

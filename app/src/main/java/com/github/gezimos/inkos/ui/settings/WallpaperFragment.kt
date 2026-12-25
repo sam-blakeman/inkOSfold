@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import com.github.gezimos.inkos.ui.compose.inkOsSafeDrawingPadding
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -57,6 +58,8 @@ class WallpaperFragment : Fragment() {
 
         val composeView = ComposeView(context).apply {
             setContent {
+                val foldableState by viewModel.foldableState.collectAsState()
+                CompositionLocalProvider(com.github.gezimos.inkos.helper.device.LocalFoldableState provides foldableState) {
                 SettingsTheme(isDark) {
                     Box(Modifier.fillMaxSize().inkOsSafeDrawingPadding()) {
                         val homeUiStateValue by viewModel.homeUiState.collectAsState()
@@ -82,6 +85,7 @@ class WallpaperFragment : Fragment() {
                             }
                         )
                     }
+                }
                 }
             }
         }

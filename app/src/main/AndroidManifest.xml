@@ -63,7 +63,7 @@
 
         <activity
             android:name="com.github.gezimos.inkos.MainActivity"
-            android:configChanges="uiMode"
+            android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation|density"
             android:excludeFromRecents="true"
             android:exported="true"
             android:launchMode="singleTask"

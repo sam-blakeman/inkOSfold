@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Splitscreen
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
@@ -131,6 +132,10 @@ fun AppsDrawerLayout(
     val ctx = LocalContext.current
     val density = LocalDensity.current
     val screenScale = rememberScreenScale()
+    val foldableState = com.github.gezimos.inkos.helper.device.LocalFoldableState.current
+    val useTwoColumns = foldableState.supportsDualPane &&
+        uiState.foldableTwoColumnDrawer &&
+        !state.isEditFavoritesMode
     // Compute after textMeasurer
     val isSearchActive = !state.isHiddenAppsMode && state.searchQuery.text.isNotBlank()
     val customPath = uiState.customFontPath
@@ -388,13 +393,8 @@ fun AppsDrawerLayout(
                             }
                         }
                         
-                        itemsIndexed(
-                            items = paddedDisplayApps,
-                            key = { index, app ->
-                                app?.let { "${it.activityPackage}_${it.activityClass}_${it.user.hashCode()}_$index" }
-                                    ?: "placeholder_${state.currentPage}_$index"
-                            }
-                        ) { index, app ->
+                        @Composable
+                        fun DrawerCell(index: Int, app: AppListItem?, isLastRow: Boolean) {
                             if (app != null) {
                                 val isWorkProfile = try {
                                     app.user != android.os.Process.myUserHandle()
@@ -485,11 +485,45 @@ fun AppsDrawerLayout(
                                             }
                                         }
                                     } } else null,
-                                    isLastItem = index == paddedDisplayApps.lastIndex,
+                                    isLastItem = isLastRow,
                                     modifier = sepMod
                                 )
                             } else {
-                                AppPlaceholderItem(uiState = uiState, appFontFamily = appFontFamily, isLastItem = index == paddedDisplayApps.lastIndex)
+                                AppPlaceholderItem(uiState = uiState, appFontFamily = appFontFamily, isLastItem = isLastRow)
+                            }
+                        }
+
+                        if (useTwoColumns) {
+                            val rowsPerCol = ((paddedDisplayApps.size + 1) / 2).coerceAtLeast(1)
+                            items(
+                                count = rowsPerCol,
+                                key = { row -> "two_col_row_${state.currentPage}_$row" }
+                            ) { row ->
+                                val leftIdx = row
+                                val rightIdx = row + rowsPerCol
+                                val isLastRow = row == rowsPerCol - 1
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        DrawerCell(leftIdx, paddedDisplayApps.getOrNull(leftIdx), isLastRow)
+                                    }
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        DrawerCell(rightIdx, paddedDisplayApps.getOrNull(rightIdx), isLastRow)
+                                    }
+                                }
+                            }
+                        } else {
+                            itemsIndexed(
+                                items = paddedDisplayApps,
+                                key = { index, app ->
+                                    app?.let { "${it.activityPackage}_${it.activityClass}_${it.user.hashCode()}_$index" }
+                                        ?: "placeholder_${state.currentPage}_$index"
+                                }
+                            ) { index, app ->
+                                DrawerCell(index, app, index == paddedDisplayApps.lastIndex)
                             }
                         }
                     }
@@ -1386,6 +1420,7 @@ fun AppContextMenuSheet(
     onHideShow: (Constants.AppDrawerFlag, AppListItem) -> Unit,
     onLock: (AppListItem) -> Unit,
     onInfo: (AppListItem) -> Unit,
+    onLaunchSplit: ((AppListItem) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val ctx = LocalContext.current
@@ -1449,6 +1484,13 @@ fun AppContextMenuSheet(
             stringResource(R.string.app_info),
             { onInfo(app); onDismiss() }
         ))
+        if (onLaunchSplit != null && !appTypeFlags.isContact && !appTypeFlags.isWebSearch && !appTypeFlags.isPinnedShortcut && !appTypeFlags.isAppShortcut) {
+            add(AppSheetAction(
+                Icons.Rounded.Splitscreen,
+                "Open in Split Screen",
+                { onLaunchSplit(app); onDismiss() }
+            ))
+        }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {

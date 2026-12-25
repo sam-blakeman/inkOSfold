@@ -123,6 +123,7 @@ dependencies {
     implementation(libs.appcompat)
     implementation(libs.recyclerview)
     implementation(libs.palette.ktx)
+    implementation(libs.window)
 
     // Android Lifecycle
     implementation(libs.lifecycle.viewmodel.ktx)
@@ -160,6 +161,9 @@ dependencies {
 
     // Biometric support
     implementation(libs.biometric)
+
+    // JVM Unit Tests
+    testImplementation(libs.junit)
 
     // AndroidX Test - Espresso
     androidTestImplementation(libs.espresso.core)

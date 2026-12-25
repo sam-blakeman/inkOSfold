@@ -9,6 +9,7 @@ core-ktx = "1.17.0"
 appcompat = "1.7.1"
 recyclerview = "1.4.0"
 paletteKtx = "1.0.0"
+window = "1.5.1"
 
 # Android Lifecycle
 lifecycle-viewmodel-ktx = "2.10.0"
@@ -45,6 +46,7 @@ material-icons-extended = "1.7.8"
 glide = "4.16.0"
 
 # AndroidX Test Libraries
+junit = "4.13.2"
 espresso = "3.7.0"
 test-core-ktx = "1.7.0"
 test-runner = "1.7.0"
@@ -59,6 +61,7 @@ core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "core-ktx
 appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 recyclerview = { group = "androidx.recyclerview", name = "recyclerview", version.ref = "recyclerview" }
 palette-ktx = { group = "androidx.palette", name = "palette-ktx", version.ref = "paletteKtx" }
+window = { group = "androidx.window", name = "window", version.ref = "window" }
 
 # Android Lifecycle
 lifecycle-viewmodel-ktx = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-ktx", version.ref = "lifecycle-viewmodel-ktx" }
@@ -95,6 +98,7 @@ material-icons-extended = { group = "androidx.compose.material", name = "materia
 glide = { group = "com.github.bumptech.glide", name = "glide", version.ref = "glide" }
 
 # Testing Libraries
+junit = { group = "junit", name = "junit", version.ref = "junit" }
 espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espresso" }
 espresso-contrib = { group = "androidx.test.espresso", name = "espresso-contrib", version.ref = "espresso" }
 espresso-idling-resource = { group = "androidx.test.espresso", name = "espresso-idling-resource", version.ref = "espresso" }

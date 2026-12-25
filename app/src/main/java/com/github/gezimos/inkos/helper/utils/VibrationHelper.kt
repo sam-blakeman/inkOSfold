@@ -12,10 +12,12 @@ object VibrationHelper {
 
     private var vibrator: Vibrator? = null
     private var prefs: Prefs? = null
+    private var appContext: Context? = null
     private val lastTrigger = mutableMapOf<Effect, Long>()
     private var enabled: Boolean = true
 
     fun init(context: Context, p: Prefs) {
+        appContext = context.applicationContext
         prefs = p
         vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
@@ -47,6 +49,20 @@ object VibrationHelper {
     fun trigger(effect: Effect = Effect.DEFAULT) {
         val p = prefs ?: return
         if (!enabled) return
+
+        // Optional 1990s piezo key-click / page chirp (independent of haptic motor, muted in Silent/Vibrate)
+        if (p.retroPagerBeepsEnabled) {
+            val tone = when (effect) {
+                Effect.PAGE -> RetroToneHelper.ToneType.PAGE_CHIRP
+                Effect.SELECT, Effect.SAVE -> RetroToneHelper.ToneType.PAGER_ALERT
+                Effect.CLICK, Effect.AZ_FILTER, Effect.DEFAULT -> RetroToneHelper.ToneType.KEY_CLICK
+                else -> null
+            }
+            if (tone != null) {
+                RetroToneHelper.playIfEnabled(appContext, tone)
+            }
+        }
+
         if (!shouldAllowEffect(effect)) return
 
         val scale = (p.vibrationScale.coerceIn(0, 500)) / 100f

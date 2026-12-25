@@ -19,9 +19,14 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.findNavController
+import androidx.window.layout.WindowInfoTracker
+import androidx.window.layout.WindowLayoutInfo
 import com.github.gezimos.common.CrashHandler
 import com.github.gezimos.inkos.data.Constants
 import com.github.gezimos.inkos.data.Migration
@@ -29,10 +34,12 @@ import com.github.gezimos.inkos.data.Prefs
 import com.github.gezimos.inkos.databinding.ActivityMainBinding
 import com.github.gezimos.inkos.helper.AudioWidgetHelper
 import com.github.gezimos.inkos.helper.EditModeHelper
+import com.github.gezimos.inkos.helper.device.FoldableStateResolver
+import com.github.gezimos.inkos.helper.device.FoldableUiState
 import com.github.gezimos.inkos.helper.hideNavigationBar
-import com.github.gezimos.inkos.helper.isTablet
 import com.github.gezimos.inkos.helper.showNavigationBar
 import com.github.gezimos.inkos.ui.dialogs.ComposeDialogManager
+import kotlinx.coroutines.launch
 import java.io.BufferedReader
 import java.io.FileOutputStream
 import java.io.InputStreamReader
@@ -49,6 +56,7 @@ class MainActivity : AppCompatActivity() {
     private var wasInBackground: Boolean = false
     var allowEdgeSwipeBack: Boolean = true
     private var backGesture: com.github.gezimos.inkos.helper.BackGesture? = null
+    private var latestWindowLayoutInfo: WindowLayoutInfo? = null
 
     // --- Activity Result Launchers ---
 
@@ -537,8 +545,19 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
             // Silently ignore registration errors
         }
-        
-        setupOrientation()
+
+        // Initialize foldable posture state and observe WindowLayoutInfo across fold/unfold transitions
+        applyFoldableStateUpdate(null)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                WindowInfoTracker.getOrCreate(this@MainActivity)
+                    .windowLayoutInfo(this@MainActivity)
+                    .collect { layoutInfo ->
+                        latestWindowLayoutInfo = layoutInfo
+                        applyFoldableStateUpdate(layoutInfo)
+                    }
+            }
+        }
         // --- E-Ink refresh on navigation ---
         try {
             val skipIds = emptySet<Int>()
@@ -637,6 +656,9 @@ class MainActivity : AppCompatActivity() {
         super.onConfigurationChanged(newConfig)
         Log.d(TAG, "Configuration changed, reinitializing MeInk service")
         einkHelper?.reinitializeMeinkService()
+
+        // Immediately sync window geometry & orientation policy on fold/unfold or rotation
+        applyFoldableStateUpdate(latestWindowLayoutInfo)
 
         prefs.onSystemThemeChanged()
 
@@ -765,10 +787,29 @@ class MainActivity : AppCompatActivity() {
     }
 
 
+    private fun applyFoldableStateUpdate(layoutInfo: WindowLayoutInfo?) {
+        try {
+            val state = FoldableStateResolver.resolve(this, layoutInfo)
+            if (::viewModel.isInitialized) {
+                viewModel.updateFoldableState(state)
+            }
+            updateOrientationForPosture(state)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to update foldable state", e)
+        }
+    }
+
     @SuppressLint("SourceLockedOrientationActivity")
-    private fun setupOrientation() {
-        if (isTablet(this)) return
-        if (Build.VERSION.SDK_INT != Build.VERSION_CODES.O)
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    private fun updateOrientationForPosture(state: FoldableUiState) {
+        val targetOrientation = if (state.isLargeScreen || state.isUnfolded) {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        } else if (Build.VERSION.SDK_INT != Build.VERSION_CODES.O) {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        } else {
+            return
+        }
+        if (requestedOrientation != targetOrientation) {
+            requestedOrientation = targetOrientation
+        }
     }
 }

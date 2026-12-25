@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -345,6 +346,7 @@ fun Modifier.gestureHelper(
     onSwipeRight: (() -> Unit)? = null,
     onSwipeUp: (() -> Unit)? = null,
     onSwipeDown: (() -> Unit)? = null,
+    onSwipeDownAtX: ((fractionX: Float) -> Unit)? = null,
     onLongSwipeDown: (() -> Unit)? = null,
     onVerticalPageMove: ((deltaPages: Int) -> Unit)? = null,
     onAnyTouch: (() -> Unit)? = null,
@@ -364,7 +366,9 @@ fun Modifier.gestureHelper(
     val currentOnSwipeRight = androidx.compose.runtime.rememberUpdatedState(onSwipeRight)
     val currentOnSwipeUp = androidx.compose.runtime.rememberUpdatedState(onSwipeUp)
     val currentOnSwipeDown = androidx.compose.runtime.rememberUpdatedState(onSwipeDown)
+    val currentOnSwipeDownAtX = androidx.compose.runtime.rememberUpdatedState(onSwipeDownAtX)
     val currentOnLongSwipeDown = androidx.compose.runtime.rememberUpdatedState(onLongSwipeDown)
+    val containerWidthPx = remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val currentOnVerticalPageMove = androidx.compose.runtime.rememberUpdatedState(onVerticalPageMove)
     val currentUseShortSwipeForActions = androidx.compose.runtime.rememberUpdatedState(useShortSwipeForActions)
 
@@ -458,6 +462,7 @@ fun Modifier.gestureHelper(
                         val hasAnyLongSwipeCallbacks =
                             currentOnSwipeUp.value != null ||
                             currentOnSwipeDown.value != null ||
+                            currentOnSwipeDownAtX.value != null ||
                             currentOnLongSwipeDown.value != null
 
                         // Check long swipe first to avoid conflicts
@@ -475,9 +480,16 @@ fun Modifier.gestureHelper(
                                 }
                             } else {
                                 try {
-                                    val downCallback = currentOnLongSwipeDown.value ?: currentOnSwipeDown.value
-                                    downCallback?.invoke()
-                                    true
+                                    val splitDown = currentOnSwipeDownAtX.value
+                                    val w = containerWidthPx.intValue
+                                    if (splitDown != null && w > 0) {
+                                        splitDown((event1.x / w.toFloat()).coerceIn(0f, 1f))
+                                        true
+                                    } else {
+                                        val downCallback = currentOnLongSwipeDown.value ?: currentOnSwipeDown.value
+                                        downCallback?.invoke()
+                                        downCallback != null
+                                    }
                                 } catch (_: Exception) {
                                     false
                                 }
@@ -500,7 +512,17 @@ fun Modifier.gestureHelper(
                                     val handled = if (diffY < 0) {
                                         try { currentOnSwipeUp.value?.invoke(); currentOnSwipeUp.value != null } catch (_: Exception) { false }
                                     } else {
-                                        try { currentOnSwipeDown.value?.invoke(); currentOnSwipeDown.value != null } catch (_: Exception) { false }
+                                        try {
+                                            val splitDown = currentOnSwipeDownAtX.value
+                                            val w = containerWidthPx.intValue
+                                            if (splitDown != null && w > 0) {
+                                                splitDown((event1.x / w.toFloat()).coerceIn(0f, 1f))
+                                                true
+                                            } else {
+                                                currentOnSwipeDown.value?.invoke()
+                                                currentOnSwipeDown.value != null
+                                            }
+                                        } catch (_: Exception) { false }
                                     }
                                     if (handled) return true
                                 }
@@ -527,7 +549,9 @@ fun Modifier.gestureHelper(
         })
     }
 
-    return this.pointerInput(Unit) {
+    return this
+        .onSizeChanged { containerWidthPx.intValue = it.width }
+        .pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             var motionEvent = MotionEvent.obtain(

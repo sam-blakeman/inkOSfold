@@ -20,6 +20,8 @@ import com.github.gezimos.inkos.data.Constants.PrefKeys
 import com.github.gezimos.inkos.helper.AudioWidgetHelper
 import com.github.gezimos.inkos.helper.CalendarEventsHelper
 import com.github.gezimos.inkos.helper.IconUtility
+import com.github.gezimos.inkos.helper.device.FoldableStateResolver
+import com.github.gezimos.inkos.helper.device.FoldableUiState
 import com.github.gezimos.inkos.helper.isinkosDefault
 import com.github.gezimos.inkos.services.NotificationManager
 import com.github.gezimos.inkos.ui.compose.HomeUiRenderState
@@ -198,7 +200,13 @@ data class HomeUiState(
     val hasCalendarPermission: Boolean = false,
     val eventsCalendarName: String = "",
     val eventsHideControls: Boolean = false,
-    val maxHomeAppsYOffset: Int = Constants.MAX_HOME_APPS_Y_OFFSET
+    val maxHomeAppsYOffset: Int = Constants.MAX_HOME_APPS_Y_OFFSET,
+    // Foldable & Retro PDA Mode
+    val innerHomeLayoutMode: Int = Constants.InnerHomeLayoutMode.PdaDashboard.id,
+    val pdaRightPaneMode: Int = Constants.PdaRightPaneMode.AgendaAndInbox.id,
+    val retroPdaChrome: Boolean = true,
+    val tabletopClamshellEnabled: Boolean = true,
+    val foldableTwoColumnDrawer: Boolean = true
 )
 
 /**
@@ -261,7 +269,8 @@ data class AppsDrawerUiState(
     val recentsUnitEmojiChar: String = "☕",
     val appDrawerSortOrder: Int = 0,
     val privateSpaceApps: List<AppListItem> = emptyList(),
-    val hasPrivateSpace: Boolean = false
+    val hasPrivateSpace: Boolean = false,
+    val foldableTwoColumnDrawer: Boolean = true
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -354,17 +363,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private val _foldableState = MutableStateFlow(FoldableStateResolver.resolveFromContext(appContext))
+    val foldableState: StateFlow<FoldableUiState> = _foldableState.asStateFlow()
+
+    fun updateFoldableState(newState: FoldableUiState) {
+        val prev = _foldableState.value
+        val dimensionsChanged = (prev.widthDp != newState.widthDp || prev.heightDp != newState.heightDp) &&
+            newState.widthDp > 0 && newState.heightDp > 0
+
+        if (prev != newState) {
+            _foldableState.value = newState
+        }
+
+        if (newState.heightDp > 0) {
+            updateScreenHeightDp(newState.heightDp)
+        }
+
+        if (dimensionsChanged) {
+            clearAppsPerPageCache()
+            try {
+                com.github.gezimos.inkos.ui.notifications.HubFragment.clearHubCache()
+            } catch (_: Exception) {}
+        }
+    }
+
     private var appsPerPageCache: Int? = prefs.cachedAppsPerPage.let { if (it > 0) it else null }
+    private var appsPerPageCacheHeightPx: Int = -1
 
-    fun getCachedAppsPerPage(): Int? = appsPerPageCache
+    fun getCachedAppsPerPage(containerHeightPx: Int = -1): Int? {
+        if (containerHeightPx > 0 && appsPerPageCacheHeightPx > 0 && appsPerPageCacheHeightPx != containerHeightPx) {
+            return null
+        }
+        return appsPerPageCache
+    }
 
-    fun cacheAppsPerPage(value: Int) {
+    fun cacheAppsPerPage(value: Int, containerHeightPx: Int = -1) {
         appsPerPageCache = value
+        if (containerHeightPx > 0) {
+            appsPerPageCacheHeightPx = containerHeightPx
+        }
         prefs.cachedAppsPerPage = value
     }
 
     fun clearAppsPerPageCache() {
         appsPerPageCache = null
+        appsPerPageCacheHeightPx = -1
         prefs.invalidateAppsPerPageCache()
     }
 
@@ -520,7 +563,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         currentPage = 0,
         dateFormatStyle = prefs.dateFormatStyle,
         clockMode = prefs.clockMode,
-        clockStyle = prefs.clockStyle
+        clockStyle = prefs.clockStyle,
+        innerHomeLayoutMode = prefs.innerHomeLayoutMode,
+        pdaRightPaneMode = prefs.pdaRightPaneMode,
+        retroPdaChrome = prefs.retroPdaChrome,
+        tabletopClamshellEnabled = prefs.tabletopClamshellEnabled,
+        foldableTwoColumnDrawer = prefs.foldableTwoColumnDrawer
     ))
     val homeUiState: StateFlow<HomeUiState> = _homeUiState.asStateFlow()
 
@@ -616,7 +664,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             clockAlignment = homeUi.clockAlignment,
             dateAlignment = homeUi.dateAlignment,
             quoteAlignment = homeUi.quoteAlignment,
-            homeAppsYOffset = homeUi.homeAppsYOffset,
+            homeAppsYOffset = effectiveHomeAppsYOffset(homeUi.homeAppsYOffset, homeUi.maxHomeAppsYOffset),
             maxHomeAppsYOffset = homeUi.maxHomeAppsYOffset,
 
             bottomWidgetHeightPx = homeUi.bottomWidgetHeightPx,
@@ -677,7 +725,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             shortcutRightAction = homeUi.shortcutRightAction,
             shortcutPageDots = homeUi.shortcutPageDots,
             shortcutHideOutline = homeUi.shortcutHideOutline,
-            totalUsageText = formatDailyUsage(dailyUsageMs)
+            totalUsageText = formatDailyUsage(dailyUsageMs),
+            innerHomeLayoutMode = homeUi.innerHomeLayoutMode,
+            pdaRightPaneMode = homeUi.pdaRightPaneMode,
+            retroPdaChrome = homeUi.retroPdaChrome,
+            tabletopClamshellEnabled = homeUi.tabletopClamshellEnabled
         )
     }.stateIn(
         scope = viewModelScope,
@@ -835,7 +887,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         recentsUnitCurrencyChar = prefs.recentsUnitCurrencyChar,
         recentsUnitCoffeePrice = prefs.recentsUnitCoffeePrice,
         recentsUnitEmojiChar = prefs.recentsUnitEmojiChar,
-        appDrawerSortOrder = prefs.appDrawerSortOrder
+        appDrawerSortOrder = prefs.appDrawerSortOrder,
+        foldableTwoColumnDrawer = prefs.foldableTwoColumnDrawer
     ))
     val appsDrawerUiState: StateFlow<AppsDrawerUiState> = _appsDrawerUiState.asStateFlow()
 
@@ -997,6 +1050,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             PrefKeys.APP_DRAWER_SEARCH_ENABLED -> currentState.copy(appDrawerSearchEnabled = prefs.appDrawerSearchEnabled)
             PrefKeys.APP_DRAWER_SEARCH_HIDDEN_APPS -> currentState.copy(appDrawerSearchHiddenAppsEnabled = prefs.appDrawerSearchHiddenAppsEnabled)
             PrefKeys.APP_DRAWER_AUTO_LAUNCH -> currentState.copy(appDrawerAutoLaunch = prefs.appDrawerAutoLaunch)
+            PrefKeys.INNER_HOME_LAYOUT_MODE -> currentState.copy(innerHomeLayoutMode = prefs.innerHomeLayoutMode)
+            PrefKeys.PDA_RIGHT_PANE_MODE -> currentState.copy(pdaRightPaneMode = prefs.pdaRightPaneMode)
+            PrefKeys.RETRO_PDA_CHROME -> currentState.copy(retroPdaChrome = prefs.retroPdaChrome)
+            PrefKeys.TABLETOP_CLAMSHELL_ENABLED -> currentState.copy(tabletopClamshellEnabled = prefs.tabletopClamshellEnabled)
+            PrefKeys.FOLDABLE_TWO_COLUMN_DRAWER -> {
+                _appsDrawerUiState.value = _appsDrawerUiState.value.copy(foldableTwoColumnDrawer = prefs.foldableTwoColumnDrawer)
+                currentState.copy(foldableTwoColumnDrawer = prefs.foldableTwoColumnDrawer)
+            }
             PrefKeys.APP_DRAWER_AUTO_SHOW_KEYBOARD -> currentState.copy(appDrawerAutoShowKeyboard = prefs.appDrawerAutoShowKeyboard)
             PrefKeys.ALL_CAPS_APPS -> currentState.copy(allCapsApps = prefs.allCapsApps)
             PrefKeys.SMALL_CAPS_APPS -> currentState.copy(smallCapsApps = prefs.smallCapsApps)
@@ -2144,19 +2205,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val state = _homeUiState.value
         val screenHDp = state.screenHeightDp
         if (screenHDp <= 0) return
-        val density = appContext.resources.displayMetrics.density
+        val density = appContext.resources.displayMetrics.density.coerceAtLeast(0.5f)
         val bottomWidgetDp = (state.bottomWidgetHeightPx / density).toInt()
-        val max = ((screenHDp / 2) - bottomWidgetDp - state.bottomWidgetMargin)
-            .coerceIn(0, Constants.MAX_HOME_APPS_Y_OFFSET)
+        val max = computeMaxHomeAppsYOffset(
+            screenHeightDp = screenHDp,
+            bottomWidgetHeightDp = bottomWidgetDp,
+            bottomWidgetMarginDp = state.bottomWidgetMargin
+        )
         if (state.maxHomeAppsYOffset != max) {
-            val newOffset = state.homeAppsYOffset.coerceAtMost(max)
-            _homeUiState.value = state.copy(
-                maxHomeAppsYOffset = max,
-                homeAppsYOffset = newOffset
-            )
-            if (newOffset != state.homeAppsYOffset) {
-                prefs.homeAppsYOffset = newOffset
-            }
+            // Non-destructive: update the allowed max without overwriting the user's saved offset
+            // so folding/unfolding or rotating never permanently corrupts cover-screen preferences.
+            _homeUiState.value = state.copy(maxHomeAppsYOffset = max)
         }
     }
 
@@ -2658,6 +2717,52 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setEnableBottomNav(enabled: Boolean) {
         prefs.enableBottomNav = enabled
         _homeUiState.value = _homeUiState.value.copy(enableBottomNav = enabled)
+    }
+
+    fun setInnerHomeLayoutMode(mode: Int) {
+        prefs.innerHomeLayoutMode = mode
+        _homeUiState.value = _homeUiState.value.copy(innerHomeLayoutMode = prefs.innerHomeLayoutMode)
+    }
+
+    fun setPdaRightPaneMode(mode: Int) {
+        prefs.pdaRightPaneMode = mode
+        _homeUiState.value = _homeUiState.value.copy(pdaRightPaneMode = prefs.pdaRightPaneMode)
+    }
+
+    fun setRetroPdaChrome(enabled: Boolean) {
+        prefs.retroPdaChrome = enabled
+        _homeUiState.value = _homeUiState.value.copy(retroPdaChrome = enabled)
+    }
+
+    fun setTabletopClamshellEnabled(enabled: Boolean) {
+        prefs.tabletopClamshellEnabled = enabled
+        _homeUiState.value = _homeUiState.value.copy(tabletopClamshellEnabled = enabled)
+    }
+
+    fun setFoldableTwoColumnDrawer(enabled: Boolean) {
+        prefs.foldableTwoColumnDrawer = enabled
+        _homeUiState.value = _homeUiState.value.copy(foldableTwoColumnDrawer = enabled)
+        _appsDrawerUiState.value = _appsDrawerUiState.value.copy(foldableTwoColumnDrawer = enabled)
+        clearAppsPerPageCache()
+    }
+
+    companion object {
+        fun computeMaxHomeAppsYOffset(
+            screenHeightDp: Int,
+            bottomWidgetHeightDp: Int,
+            bottomWidgetMarginDp: Int
+        ): Int {
+            if (screenHeightDp <= 0) return Constants.MAX_HOME_APPS_Y_OFFSET
+            return ((screenHeightDp / 2) - bottomWidgetHeightDp - bottomWidgetMarginDp)
+                .coerceIn(0, Constants.MAX_HOME_APPS_Y_OFFSET)
+        }
+
+        fun effectiveHomeAppsYOffset(savedOffsetDp: Int, maxOffsetDp: Int): Int {
+            return savedOffsetDp.coerceIn(
+                Constants.MIN_HOME_APPS_Y_OFFSET,
+                maxOffsetDp.coerceAtLeast(Constants.MIN_HOME_APPS_Y_OFFSET)
+            )
+        }
     }
 
 }

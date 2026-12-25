@@ -631,7 +631,10 @@ class Prefs(val context: Context) {
         set(value) = prefs.edit { putInt(NOTIFICATIONS_PER_PAGE, value.coerceIn(1, 5)) }
 
     var edgeSwipeBackEnabled: Boolean
-        get() = prefs.getBoolean(EDGE_SWIPE_BACK_ENABLED, true)
+        get() = prefs.getBoolean(
+            EDGE_SWIPE_BACK_ENABLED,
+            !com.github.gezimos.inkos.helper.device.DeviceHelper.isMagicOS()
+        )
         set(value) {
             prefs.edit { putBoolean(EDGE_SWIPE_BACK_ENABLED, value) }
             try { _edgeSwipeBackEnabledFlow.value = value } catch (e: Exception) { Log.w("Prefs", "edgeSwipeBackEnabledFlow update failed", e) }
@@ -1821,6 +1824,50 @@ class Prefs(val context: Context) {
     var inkosWallpaperResourceId: Int
         get() = prefs.getInt(INKOS_WALLPAPER_RESOURCE_ID, 0)
         set(value) = prefs.edit { putInt(INKOS_WALLPAPER_RESOURCE_ID, value) }
+
+    var innerInkosWallpaperPath: String?
+        get() = prefs.getString("INNER_INKOS_WALLPAPER_PATH", null)
+        set(value) = prefs.edit { putString("INNER_INKOS_WALLPAPER_PATH", value) }
+
+    var innerInkosWallpaperResourceId: Int
+        get() = prefs.getInt("INNER_INKOS_WALLPAPER_RESOURCE_ID", 0)
+        set(value) = prefs.edit { putInt("INNER_INKOS_WALLPAPER_RESOURCE_ID", value) }
+
+    // --- Foldable & Retro 90s Pager / PDA Mode ---
+    var innerHomeLayoutMode: Int
+        get() = prefs.getInt(Constants.PrefKeys.INNER_HOME_LAYOUT_MODE, Constants.InnerHomeLayoutMode.PdaDashboard.id)
+        set(value) = prefs.edit { putInt(Constants.PrefKeys.INNER_HOME_LAYOUT_MODE, value.coerceIn(0, 2)) }
+
+    var pdaRightPaneMode: Int
+        get() = prefs.getInt(Constants.PrefKeys.PDA_RIGHT_PANE_MODE, Constants.PdaRightPaneMode.AgendaAndInbox.id)
+        set(value) = prefs.edit { putInt(Constants.PrefKeys.PDA_RIGHT_PANE_MODE, value.coerceIn(0, 3)) }
+
+    var retroPdaChrome: Boolean
+        get() = prefs.getBoolean(Constants.PrefKeys.RETRO_PDA_CHROME, true)
+        set(value) = prefs.edit { putBoolean(Constants.PrefKeys.RETRO_PDA_CHROME, value) }
+
+    var tabletopClamshellEnabled: Boolean
+        get() = prefs.getBoolean(Constants.PrefKeys.TABLETOP_CLAMSHELL_ENABLED, true)
+        set(value) = prefs.edit { putBoolean(Constants.PrefKeys.TABLETOP_CLAMSHELL_ENABLED, value) }
+
+    var foldableTwoColumnDrawer: Boolean
+        get() = prefs.getBoolean(Constants.PrefKeys.FOLDABLE_TWO_COLUMN_DRAWER, true)
+        set(value) {
+            prefs.edit { putBoolean(Constants.PrefKeys.FOLDABLE_TWO_COLUMN_DRAWER, value) }
+            invalidateAppsPerPageCache()
+        }
+
+    var pdaAppPairsJson: String
+        get() = prefs.getString("PDA_APP_PAIRS_JSON", "[]") ?: "[]"
+        set(value) = prefs.edit { putString("PDA_APP_PAIRS_JSON", value) }
+
+    var retroPagerBeepsEnabled: Boolean
+        get() = prefs.getBoolean("RETRO_PAGER_BEEPS_ENABLED", false)
+        set(value) = prefs.edit { putBoolean("RETRO_PAGER_BEEPS_ENABLED", value) }
+
+    var splitSideSwipeDownEnabled: Boolean
+        get() = prefs.getBoolean("SPLIT_SIDE_SWIPE_DOWN_ENABLED", true)
+        set(value) = prefs.edit { putBoolean("SPLIT_SIDE_SWIPE_DOWN_ENABLED", value) }
 
     companion object {
 
