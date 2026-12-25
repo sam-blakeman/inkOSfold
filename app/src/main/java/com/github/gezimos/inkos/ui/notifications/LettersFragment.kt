@@ -13,6 +13,7 @@ import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -422,11 +423,28 @@ class LettersFragment : Fragment() {
         val actionBarBottomPadding = 0.dp
         val contentTopPadding = 0.dp
 
+        val density = androidx.compose.ui.platform.LocalDensity.current
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Theme.colors.background)
                 .inkOsSafeDrawingPadding()
+                .pointerInput(Unit) {
+                    var dragSum = 0f
+                    val backThresholdPx = with(density) { 64.dp.toPx() }
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragSum = 0f },
+                        onHorizontalDrag = { _, dragAmount -> dragSum += dragAmount },
+                        onDragCancel = { dragSum = 0f },
+                        onDragEnd = {
+                            if (dragSum > backThresholdPx) {
+                                vibratePaging()
+                                try { findNavController().popBackStack() } catch (_: Exception) {}
+                            }
+                            dragSum = 0f
+                        }
+                    )
+                }
         ) {
 
             if (validNotifications.isEmpty()) {

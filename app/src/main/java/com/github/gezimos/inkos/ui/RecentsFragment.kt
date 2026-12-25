@@ -529,6 +529,18 @@ class RecentsFragment : Fragment() {
                                             }
                                         } catch (_: Exception) {}
                                     },
+                                    onSwipeLeft = {
+                                        try {
+                                            vibratePage()
+                                            findNavController().popBackStack()
+                                        } catch (_: Exception) {}
+                                    },
+                                    onSwipeRight = {
+                                        try {
+                                            vibratePage()
+                                            findNavController().popBackStack()
+                                        } catch (_: Exception) {}
+                                    },
                                     onLongSwipeDown = {
                                         try {
                                             if (state.currentPage == 0) {

@@ -644,8 +644,13 @@ fun HubScreen(
                             val idx = selectedCategoryIndex.intValue
                             if (dragSum < -threshold && idx < categoryTabs.size - 1) {
                                 selectedCategoryIndex.intValue = idx + 1
-                            } else if (dragSum > threshold && idx > 0) {
-                                selectedCategoryIndex.intValue = idx - 1
+                            } else if (dragSum > threshold) {
+                                if (idx > 0) {
+                                    selectedCategoryIndex.intValue = idx - 1
+                                } else {
+                                    try { VibrationHelper.trigger(VibrationHelper.Effect.PAGE) } catch (_: Exception) {}
+                                    onNavigateBack()
+                                }
                             }
                             dragSum = 0f
                         }
@@ -2059,6 +2064,22 @@ fun SimpleTrayScreen(
                                     pagerState.scrollToPage(pagerState.currentPage - 1)
                                     vibratePaging(ctx)
                                 }
+                            }
+                            dragSum = 0f
+                        }
+                    )
+                }
+                .pointerInput(Unit) {
+                    var dragSum = 0f
+                    val backThresholdPx = with(density) { 64.dp.toPx() }
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragSum = 0f },
+                        onHorizontalDrag = { _, dragAmount -> dragSum += dragAmount },
+                        onDragCancel = { dragSum = 0f },
+                        onDragEnd = {
+                            if (dragSum > backThresholdPx) {
+                                try { VibrationHelper.trigger(VibrationHelper.Effect.PAGE) } catch (_: Exception) {}
+                                onNavigateBack()
                             }
                             dragSum = 0f
                         }
